@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Read one feature packet, or check the spec index. Offline, changes nothing."""
+from pathlib import Path
+import re
+import sys
+
+root = Path(__file__).resolve().parents[1]
+index = root / 'specs/README.md'
+rows = [l for l in index.read_text().splitlines() if re.match(r'^\| S\d{3} \|', l)]
+args = sys.argv[1:]
+
+
+def fail(message):
+    sys.exit('Spec context: ' + message)
+
+
+
+def test_function_bodies():
+    """Every test named in a tasks.md exists and asserts something."""
+    import ast
+    bodies, stems = {}, set()
+    for path in list((root / 'tests').glob('*.py')) + list((root / 'tests_ha').glob('*.py')):
+        stems.add(path.stem)
+        tree = ast.parse(path.read_text())
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith('test_'):
+                text = ast.get_source_segment(path.read_text(), node) or ''
+                bodies.setdefault(node.name, []).append(
+                    'assert' in text or 'pytest.raises' in text or 'raises(' in text)
+    for tasks in sorted((root / 'specs').glob('S*/tasks.md')):
+        text = tasks.read_text()
+        for ref in re.findall(r'`((?:tests|tests_ha)/[\w./-]+\.(?:py|cjs|mjs))', text):
+            if not (root / ref).exists():
+                fail(tasks.parent.name + ' names a missing file ' + ref)
+        for name in sorted(set(re.findall(r'\b(test_\w+)\b', text))):
+            if name in stems or name.endswith('_'):
+                continue
+            if name not in bodies:
+                fail(tasks.parent.name + ' names a test that does not exist: ' + name)
+            if not any(bodies[name]):
+                fail(tasks.parent.name + ' names a test without any assertion: ' + name)
+
+if args == ['--check']:
+    ids = set()
+    for row in rows:
+        number = row.split()[1]
+        folders = list((root / 'specs').glob(number + '-*'))
+        if number in ids or len(folders) != 1:
+            fail('duplicate or missing folder for ' + number)
+        ids.add(number)
+        folder = folders[0]
+        for name in ('spec', 'plan', 'tasks', 'state'):
+            if not (folder / (name + '.md')).read_text().strip():
+                fail(number + ' has an empty or missing ' + name + '.md')
+        if str(folder.relative_to(root / 'specs') / 'spec.md') not in row:
+            fail('index row for ' + number + ' does not link spec.md')
+        spec = (folder / 'spec.md').read_text()
+        tasks = (folder / 'tasks.md').read_text()
+        frs = sorted(set(re.findall(r'^- (FR-\d+)\b', spec, re.M)))
+        if not frs or not re.search(r'^- SC-\d+\b', spec, re.M):
+            fail(number + ' needs FR-NN and SC-NN requirements')
+        missing = [fr for fr in frs if fr not in tasks]
+        if missing:
+            fail(number + ' tasks.md does not mention ' + ', '.join(missing))
+        if not re.search(r'^- \[[ xX]\] ', tasks, re.M):
+            fail(number + ' tasks.md has no task checkbox')
+    unindexed = {p.name.split('-')[0] for p in (root / 'specs').glob('S[0-9][0-9][0-9]-*')} - ids
+    if unindexed:
+        fail('not in specs/README.md: ' + ', '.join(sorted(unindexed)))
+    test_function_bodies()
+    if '[PROJECT_NAME]' in (root / '.specify/memory/constitution.md').read_text():
+        fail('constitution still has placeholders')
+    print(len(ids), 'specs. Index, requirement-to-task coverage, named tests and constitution OK.')
+    sys.exit()
+if len(args) != 1 or not re.fullmatch(r'S\d{3}', args[0]):
+    sys.exit('Usage: spec-context SNNN | --check')
+folders = list((root / 'specs').glob(args[0] + '-*'))
+if len(folders) != 1:
+    fail('unknown spec ' + args[0])
+print(folders[0].relative_to(root))
+for name in ('spec', 'state'):
+    print((folders[0] / (name + '.md')).read_text())

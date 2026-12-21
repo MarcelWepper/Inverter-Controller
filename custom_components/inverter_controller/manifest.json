@@ -4,8 +4,8 @@
   "codeowners": ["@marcelwepper"],
   "config_flow": true,
   "dependencies": ["number"],
-  "documentation": "https://github.com/MarcelWepper/Inverter-Controller-HACS",
+  "documentation": "https://github.com/MarcelWepper/Inverter-Controller",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/MarcelWepper/Inverter-Controller-HACS/issues",
+  "issue_tracker": "https://github.com/MarcelWepper/Inverter-Controller/issues",
   "version": "1.0.0"
 }
