@@ -1,0 +1,34 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  specs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Check the spec index and requirement coverage
+        run: python3 scripts/spec-context --check
+
+  pytest-homeassistant:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install the Home Assistant test harness
+        run: pip install pytest-homeassistant-custom-component==0.13.375 pytest-cov habluetooth==7.3.0
+      - name: Control logic, entities and config flow in Home Assistant (100 % coverage)
+        run: python -m pytest tests -q -o asyncio_mode=auto --cov=custom_components.inverter_controller --cov-fail-under=100

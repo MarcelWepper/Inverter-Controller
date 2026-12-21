@@ -26,8 +26,8 @@ Go to **Settings > Devices & Services > Add Integration** and search for **Inver
 ### Mandatory Entities
 * **Grid Power Sensor**: Measures net house power (Positive = Import from grid, Negative = Export to grid).
 * **Battery SoC Sensor**: Measures battery percentage (0-100%).
-* **Solar Production Sensor**: Measures raw PV power (Watts).
-* **Inverter Limit Control**: The `number` or `input_number` entity that sets the inverter's maximum output limit.
+* **Solar Power Sensor**: Measures raw PV power (Watts), for example the PV input of the battery. Do not use the inverter output: it follows the limit, so the controller would balance against its own output.
+* **Inverter Limit Entity**: The `number` or `input_number` entity that sets the inverter's maximum output limit.
 
 ### Detailed Configuration Parameters
 * **Minimum Power (W)**: The absolute lowest limit the controller will ever set your inverter to (e.g., `100`). Used as the standby floor.

@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Check that implementation files belong to one spec's planned file list. Offline.
+
+Usage: scripts/spec-gate SNNN FILE...      or      SPEC=SNNN scripts/spec-gate --staged
+Files are planned in the spec's tasks.md under a heading that starts with "## Files".
+"""
+from pathlib import Path
+import os
+import re
+import subprocess
+import sys
+
+root = Path(__file__).resolve().parents[1]
+os.chdir(root)
+staged = sys.argv[1:] == ['--staged']
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args], stderr=subprocess.DEVNULL).decode()
+
+
+def read(name):
+    try:
+        return git('show', ':' + name) if staged else Path(name).read_text()
+    except (OSError, subprocess.CalledProcessError):
+        sys.exit('Spec gate: missing ' + name)
+
+
+def implementation(name):
+    if not name or Path(name).is_absolute() or '..' in Path(name).parts:
+        sys.exit('Spec gate: use repository-relative paths')
+    name = str(Path(name))
+    if name.startswith(('specs/', '.specify/', '.claude/', '.github/pull_request_template.md')):
+        return False
+    return not (name.endswith('.md') and (name.startswith('docs/') or '/' not in name))
+
+
+if staged:
+    spec = os.getenv('SPEC', '')
+    files = git('diff', '--cached', '--no-renames', '--name-only', '-z').split('\0')[:-1]
+else:
+    if len(sys.argv) < 3:
+        sys.exit('Spec gate: give a spec ID and files')
+    spec, *files = sys.argv[1:]
+files = {str(Path(f)) for f in files if implementation(f)}
+if not files:
+    sys.exit(0)
+if not re.fullmatch(r'S\d{3}', spec):
+    sys.exit('Spec gate: name the spec (SPEC=SNNN for Git)')
+folders = list(Path('specs').glob(spec + '-*'))
+if len(folders) != 1:
+    sys.exit('Spec gate: unknown spec ' + spec)
+folder = folders[0]
+tasks = read(str(folder / 'tasks.md'))
+planned = set()
+for block in re.split(r'^## ', tasks, flags=re.M)[1:]:
+    if block.startswith('Files'):
+        planned |= set(re.findall(r'^- (\S.*?)\s*$', block, re.M))
+if files - planned:
+    sys.exit('Spec gate: unplanned file ' + sorted(files - planned)[0] + ' in ' + str(folder))
